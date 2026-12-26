@@ -9,6 +9,8 @@ import type {
   AuthTokenResponse,
   GenerationLogEntry,
   HealthStatusPayload,
+  OAuthAuthorizeResponse,
+  OAuthProvider,
   PlatformSettings,
   SkillDraftCreate,
   SkillEvaluationReport,
@@ -105,6 +107,21 @@ export const apiService = {
     const res = await apiClient.post<APIEnvelope<AuthTokenResponse>>(
       '/auth/login',
       payload
+    );
+    return res.data.data;
+  },
+
+  async startOAuthLogin(provider: OAuthProvider): Promise<OAuthAuthorizeResponse> {
+    const res = await apiClient.get<APIEnvelope<OAuthAuthorizeResponse>>(
+      `/auth/oauth/${provider}/authorize`
+    );
+    return res.data.data;
+  },
+
+  async exchangeOAuthTicket(ticket: string): Promise<AuthTokenResponse> {
+    const res = await apiClient.post<APIEnvelope<AuthTokenResponse>>(
+      '/auth/oauth/exchange',
+      { ticket }
     );
     return res.data.data;
   },
