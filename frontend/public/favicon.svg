@@ -1,0 +1,13 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sf-favicon-grad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6366F1" />
+      <stop offset="55%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#7C3AED" />
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="34" height="34" rx="10" fill="url(#sf-favicon-grad)" />
+  <rect x="1.5" y="1.5" width="33" height="33" rx="9.5" stroke="white" stroke-opacity="0.18" />
+  <path d="M18 7.5L20.3 14.2L27 16.5L20.3 18.8L18 25.5L15.7 18.8L9 16.5L15.7 14.2L18 7.5Z" fill="white" />
+  <path d="M11.5 27.5H24.5" stroke="white" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round" />
+</svg>
