@@ -136,6 +136,24 @@ class CosmosDBStorageAdapter(StorageAdapter):
     async def get_user_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
         raise self._not_implemented("get_user_by_id")
 
+    async def get_user_by_oauth(
+        self,
+        provider: str,
+        provider_user_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        raise self._not_implemented("get_user_by_oauth")
+
+    async def link_oauth_account(
+        self,
+        *,
+        user_id: str,
+        provider: str,
+        provider_user_id: str,
+        provider_email: str,
+        avatar_url: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        raise self._not_implemented("link_oauth_account")
+
     async def list_users(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
         raise self._not_implemented("list_users")
 
