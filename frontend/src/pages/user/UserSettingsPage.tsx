@@ -1,10 +1,18 @@
 import { useOutletContext } from 'react-router-dom';
-import { Moon, Sparkles, Sun, User } from 'lucide-react';
+import { Moon, ShieldCheck, Sparkles, Sun, User } from 'lucide-react';
 import type { UserOutletContext } from '../../components/layout/UserLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/Card';
+import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+
+const providerLabels: Record<string, string> = {
+  email: 'Email & Password',
+  google: 'Google',
+  github: 'GitHub',
+  linkedin: 'LinkedIn',
+};
 
 export function UserSettingsPage() {
   const { theme, setTheme } = useTheme();
@@ -18,7 +26,7 @@ export function UserSettingsPage() {
           Account Settings
         </h2>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Manage your profile details, daily skill generation allowance, and theme preference.
+          Manage your profile details, connected sign-in methods, daily allowance, and theme preference.
         </p>
       </div>
 
@@ -30,14 +38,35 @@ export function UserSettingsPage() {
               Your Profile
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2.5 text-sm">
-            <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-slate-800">
+          <CardContent className="space-y-3 text-sm">
+            <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-white/10">
               <span className="text-slate-500 dark:text-slate-400">Full Name</span>
-              <span className="font-medium">{user.full_name}</span>
+              <span className="flex items-center gap-2 font-medium">
+                {user.avatar_url && (
+                  <img
+                    src={user.avatar_url}
+                    alt={user.full_name}
+                    referrerPolicy="no-referrer"
+                    className="h-6 w-6 rounded-full object-cover ring-1 ring-slate-200 dark:ring-white/15"
+                  />
+                )}
+                <span>{user.full_name}</span>
+              </span>
             </div>
-            <div className="flex items-center justify-between py-1.5">
+            <div className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-white/10">
               <span className="text-slate-500 dark:text-slate-400">Email Address</span>
               <span className="font-mono text-xs">{user.email}</span>
+            </div>
+            <div className="flex items-center justify-between py-1.5 gap-3">
+              <span className="text-slate-500 dark:text-slate-400">Sign-In Methods</span>
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                {(user.auth_providers?.length ? user.auth_providers : ['email']).map((p) => (
+                  <Badge key={p} variant="brand">
+                    <ShieldCheck className="h-3 w-3" />
+                    {providerLabels[p] || p}
+                  </Badge>
+                ))}
+              </div>
             </div>
           </CardContent>
         </Card>
