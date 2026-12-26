@@ -119,6 +119,26 @@ class StorageAdapter(ABC):
         """Retrieve a user record by ID."""
 
     @abstractmethod
+    async def get_user_by_oauth(
+        self,
+        provider: str,
+        provider_user_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Retrieve a user linked to a specific OAuth provider identity."""
+
+    @abstractmethod
+    async def link_oauth_account(
+        self,
+        *,
+        user_id: str,
+        provider: str,
+        provider_user_id: str,
+        provider_email: str,
+        avatar_url: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Link an OAuth provider identity to an existing user record."""
+
+    @abstractmethod
     async def list_users(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
         """List all registered users ordered by creation date."""
 
