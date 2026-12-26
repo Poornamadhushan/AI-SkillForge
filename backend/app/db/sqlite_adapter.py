@@ -71,6 +71,19 @@ class SQLiteStorageAdapter(StorageAdapter):
             CREATE INDEX IF NOT EXISTS idx_users_email
             ON users (email);
 
+            CREATE TABLE IF NOT EXISTS user_oauth_accounts (
+                provider TEXT NOT NULL,
+                provider_user_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                provider_email TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (provider, provider_user_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_user_oauth_user_id
+            ON user_oauth_accounts (user_id);
+
             CREATE TABLE IF NOT EXISTS skills (
                 id TEXT PRIMARY KEY,
                 owner_id TEXT,
@@ -135,11 +148,13 @@ class SQLiteStorageAdapter(StorageAdapter):
             """
         )
 
-        # Incremental column migration for users.daily_limit
+        # Incremental column migrations for users
         user_cols_cursor = await self._conn.execute("PRAGMA table_info(users);")
         user_cols = {row["name"] for row in await user_cols_cursor.fetchall()}
         if "daily_limit" not in user_cols:
             await self._conn.execute("ALTER TABLE users ADD COLUMN daily_limit INTEGER;")
+        if "avatar_url" not in user_cols:
+            await self._conn.execute("ALTER TABLE users ADD COLUMN avatar_url TEXT;")
 
         # Incremental migration for token_usage columns
         cursor = await self._conn.execute("PRAGMA table_info(token_usage);")
@@ -591,18 +606,43 @@ class SQLiteStorageAdapter(StorageAdapter):
         await conn.commit()
         return cursor.rowcount > 0
 
-    def _row_to_user_dict(self, row: aiosqlite.Row) -> Dict[str, Any]:
+    def _row_to_user_dict(
+        self,
+        row: aiosqlite.Row,
+        oauth_providers: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        password_hash = row["password_hash"]
+        providers: List[str] = []
+        if password_hash and not password_hash.startswith("oauth_only$"):
+            providers.append("email")
+        for p in oauth_providers or []:
+            if p not in providers:
+                providers.append(p)
+        if not providers:
+            providers.append("email")
+
         return {
             "id": row["id"],
             "email": row["email"],
             "full_name": row["full_name"],
             "role": row["role"],
-            "password_hash": row["password_hash"],
+            "password_hash": password_hash,
             "is_active": bool(row["is_active"]),
             "daily_limit": row["daily_limit"],
+            "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else None,
+            "auth_providers": providers,
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }
+
+    async def _get_oauth_providers_for_user(self, user_id: str) -> List[str]:
+        conn = self._require_connection()
+        cursor = await conn.execute(
+            "SELECT provider FROM user_oauth_accounts WHERE user_id = ? ORDER BY created_at ASC;",
+            (user_id,),
+        )
+        rows = await cursor.fetchall()
+        return [str(r["provider"]) for r in rows]
 
     async def create_user(self, user_data: Dict[str, Any]) -> Dict[str, Any]:
         conn = self._require_connection()
@@ -611,6 +651,7 @@ class SQLiteStorageAdapter(StorageAdapter):
             **user_data,
             "is_active": bool(user_data.get("is_active", True)),
             "daily_limit": user_data.get("daily_limit"),
+            "avatar_url": user_data.get("avatar_url"),
             "created_at": user_data.get("created_at") or now,
             "updated_at": now,
         }
@@ -618,8 +659,9 @@ class SQLiteStorageAdapter(StorageAdapter):
             await conn.execute(
                 """
                 INSERT INTO users (
-                    id, email, full_name, role, password_hash, is_active, daily_limit, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    id, email, full_name, role, password_hash, is_active,
+                    daily_limit, avatar_url, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     record["id"],
@@ -629,6 +671,7 @@ class SQLiteStorageAdapter(StorageAdapter):
                     record["password_hash"],
                     1 if record["is_active"] else 0,
                     record["daily_limit"],
+                    record["avatar_url"],
                     record["created_at"],
                     record["updated_at"],
                 ),
@@ -638,7 +681,8 @@ class SQLiteStorageAdapter(StorageAdapter):
             raise ConflictException(
                 f"An account with email '{record['email']}' already exists."
             ) from exc
-        return record
+        fetched = await self.get_user_by_id(record["id"])
+        return fetched if fetched is not None else record
 
     async def get_user_by_email(self, email: str) -> Optional[Dict[str, Any]]:
         conn = self._require_connection()
@@ -647,13 +691,72 @@ class SQLiteStorageAdapter(StorageAdapter):
             (email.strip().lower(),),
         )
         row = await cursor.fetchone()
-        return self._row_to_user_dict(row) if row else None
+        if row is None:
+            return None
+        providers = await self._get_oauth_providers_for_user(row["id"])
+        return self._row_to_user_dict(row, providers)
 
     async def get_user_by_id(self, user_id: str) -> Optional[Dict[str, Any]]:
         conn = self._require_connection()
         cursor = await conn.execute("SELECT * FROM users WHERE id = ?;", (user_id,))
         row = await cursor.fetchone()
-        return self._row_to_user_dict(row) if row else None
+        if row is None:
+            return None
+        providers = await self._get_oauth_providers_for_user(row["id"])
+        return self._row_to_user_dict(row, providers)
+
+    async def get_user_by_oauth(
+        self,
+        provider: str,
+        provider_user_id: str,
+    ) -> Optional[Dict[str, Any]]:
+        conn = self._require_connection()
+        cursor = await conn.execute(
+            """
+            SELECT user_id FROM user_oauth_accounts
+            WHERE provider = ? AND provider_user_id = ?;
+            """,
+            (provider, provider_user_id),
+        )
+        row = await cursor.fetchone()
+        if row is None:
+            return None
+        return await self.get_user_by_id(row["user_id"])
+
+    async def link_oauth_account(
+        self,
+        *,
+        user_id: str,
+        provider: str,
+        provider_user_id: str,
+        provider_email: str,
+        avatar_url: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        conn = self._require_connection()
+        now = datetime.now(timezone.utc).isoformat()
+        await conn.execute(
+            """
+            INSERT INTO user_oauth_accounts (
+                provider, provider_user_id, user_id, provider_email, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(provider, provider_user_id) DO UPDATE SET
+                user_id = excluded.user_id,
+                provider_email = excluded.provider_email,
+                updated_at = excluded.updated_at;
+            """,
+            (provider, provider_user_id, user_id, provider_email, now, now),
+        )
+        if avatar_url:
+            await conn.execute(
+                """
+                UPDATE users
+                SET avatar_url = COALESCE(NULLIF(avatar_url, ''), ?), updated_at = ?
+                WHERE id = ?;
+                """,
+                (avatar_url, now, user_id),
+            )
+        await conn.commit()
+        return await self.get_user_by_id(user_id)
 
     async def list_users(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
         conn = self._require_connection()
@@ -662,7 +765,13 @@ class SQLiteStorageAdapter(StorageAdapter):
             (limit, offset),
         )
         rows = await cursor.fetchall()
-        return [self._row_to_user_dict(row) for row in rows]
+        oauth_cursor = await conn.execute(
+            "SELECT user_id, provider FROM user_oauth_accounts ORDER BY created_at ASC;"
+        )
+        oauth_map: Dict[str, List[str]] = {}
+        for orow in await oauth_cursor.fetchall():
+            oauth_map.setdefault(orow["user_id"], []).append(str(orow["provider"]))
+        return [self._row_to_user_dict(row, oauth_map.get(row["id"])) for row in rows]
 
     async def update_user(
         self,
