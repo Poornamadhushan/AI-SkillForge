@@ -263,9 +263,18 @@ export function UserLayout() {
                 to="/app/settings"
                 className="hidden sm:inline-flex items-center gap-2 rounded-full border border-slate-200/85 dark:border-white/10 bg-white/90 dark:bg-[#0d1424]/90 pl-1.5 pr-3 h-9 text-xs font-medium text-slate-700 dark:text-slate-300 shadow-sm hover:border-brand-500/35 transition-all"
               >
-                <span className="h-6 w-6 rounded-full bg-brand-600 text-white flex items-center justify-center text-[10px] font-bold">
-                  {initials}
-                </span>
+                {user.avatar_url ? (
+                  <img
+                    src={user.avatar_url}
+                    alt={user.full_name}
+                    referrerPolicy="no-referrer"
+                    className="h-6 w-6 rounded-full object-cover ring-1 ring-slate-200 dark:ring-white/15"
+                  />
+                ) : (
+                  <span className="h-6 w-6 rounded-full bg-brand-600 text-white flex items-center justify-center text-[10px] font-bold">
+                    {initials}
+                  </span>
+                )}
                 <span className="max-w-[120px] truncate">{user.full_name}</span>
               </Link>
             )}
