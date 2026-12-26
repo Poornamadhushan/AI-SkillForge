@@ -1,11 +1,12 @@
-"""Pydantic schemas for user authentication, RBAC, and admin user management."""
+"""Pydantic schemas for user authentication, OAuth 2.0, RBAC, and admin user management."""
 
-from typing import Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
 
 UserRole = Literal["user", "admin"]
+OAuthProvider = Literal["google", "github", "linkedin"]
 
 
 class UserRegisterRequest(BaseModel):
@@ -45,6 +46,8 @@ class UserPublic(BaseModel):
     role: UserRole
     is_active: bool = True
     daily_limit: Optional[int] = None
+    avatar_url: Optional[str] = None
+    auth_providers: List[str] = Field(default_factory=lambda: ["email"])
     created_at: str
     updated_at: str
 
@@ -58,11 +61,36 @@ class AuthTokenResponse(BaseModel):
     user: UserPublic
 
 
+class OAuthProviderStatus(BaseModel):
+    """Public OAuth provider configuration readiness and callback metadata."""
+
+    provider: OAuthProvider
+    label: str
+    enabled: bool
+    callback_url: str
+
+
 class AuthConfigResponse(BaseModel):
     """Public authentication configuration for login/signup screens."""
 
     signups_enabled: bool
     first_user_setup: bool
+    oauth_providers: Dict[OAuthProvider, OAuthProviderStatus] = Field(
+        default_factory=dict
+    )
+
+
+class OAuthAuthorizeResponse(BaseModel):
+    """Signed provider authorization redirect URL returned when starting OAuth."""
+
+    provider: OAuthProvider
+    authorization_url: str
+
+
+class OAuthTicketExchangeRequest(BaseModel):
+    """Short-lived signed ticket exchanged for an API bearer JWT after OAuth callback."""
+
+    ticket: str = Field(min_length=16, max_length=4096)
 
 
 class AdminUserRoleUpdate(BaseModel):
