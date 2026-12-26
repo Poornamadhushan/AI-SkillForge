@@ -15,6 +15,7 @@ export interface APIErrorEnvelope {
 }
 
 export type UserRole = 'user' | 'admin';
+export type OAuthProvider = 'google' | 'github' | 'linkedin';
 
 export interface UserPublic {
   id: string;
@@ -23,6 +24,8 @@ export interface UserPublic {
   role: UserRole;
   is_active: boolean;
   daily_limit?: number | null;
+  avatar_url?: string | null;
+  auth_providers?: string[];
   created_at: string;
   updated_at: string;
 }
@@ -34,9 +37,22 @@ export interface AuthTokenResponse {
   user: UserPublic;
 }
 
+export interface OAuthProviderStatus {
+  provider: OAuthProvider;
+  label: string;
+  enabled: boolean;
+  callback_url: string;
+}
+
+export interface OAuthAuthorizeResponse {
+  provider: OAuthProvider;
+  authorization_url: string;
+}
+
 export interface AuthConfigResponse {
   signups_enabled: boolean;
   first_user_setup: boolean;
+  oauth_providers?: Record<OAuthProvider, OAuthProviderStatus>;
 }
 
 export interface UserQuota {
