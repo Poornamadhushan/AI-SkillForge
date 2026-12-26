@@ -118,6 +118,8 @@ async def get_current_user(
         role=user["role"],
         is_active=bool(user["is_active"]),
         daily_limit=user.get("daily_limit"),
+        avatar_url=user.get("avatar_url"),
+        auth_providers=user.get("auth_providers") or ["email"],
         created_at=user["created_at"],
         updated_at=user["updated_at"],
     )
