@@ -49,6 +49,18 @@ class Settings(BaseSettings):
     auth_algorithm: str = Field(default="HS256")
     auth_token_expire_minutes: int = Field(default=480, ge=5, le=10080)
 
+    # Public URLs for OAuth 2.0 Redirects
+    frontend_base_url: str = Field(default="http://127.0.0.1:5173")
+    backend_public_url: str = Field(default="http://127.0.0.1:8000")
+
+    # Social OAuth 2.0 / OIDC Providers (Google, GitHub, LinkedIn)
+    oauth_google_client_id: str = Field(default="")
+    oauth_google_client_secret: str = Field(default="")
+    oauth_github_client_id: str = Field(default="")
+    oauth_github_client_secret: str = Field(default="")
+    oauth_linkedin_client_id: str = Field(default="")
+    oauth_linkedin_client_secret: str = Field(default="")
+
     # Rate Limiting & App-Level Budget Guardrails (not Azure billing enforcement)
     rate_limit_enabled: bool = Field(default=True)
     rate_limit_generate_requests: int = Field(default=10, ge=1, le=1000)
