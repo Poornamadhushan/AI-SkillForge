@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Cpu, Database, Save, Server, Settings } from 'lucide-react';
+import { Cpu, Database, KeyRound, Save, Server, Settings } from 'lucide-react';
 import type { AdminOutletContext } from '../../components/layout/AdminLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { apiService, extractApiErrorMessage } from '../../services/api';
-import type { PlatformSettings, SystemArchitectureStatus } from '../../types/api';
+import type {
+  AuthConfigResponse,
+  PlatformSettings,
+  SystemArchitectureStatus,
+} from '../../types/api';
 
 export function AdminSettingsSystemPage() {
   const { health, refreshHealth } = useOutletContext<AdminOutletContext>();
@@ -18,18 +22,21 @@ export function AdminSettingsSystemPage() {
     announcement: '',
   });
   const [systemStatus, setSystemStatus] = useState<SystemArchitectureStatus | null>(null);
+  const [authConfig, setAuthConfig] = useState<AuthConfigResponse | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
-      const [cfg, sys] = await Promise.all([
+      const [cfg, sys, authCfg] = await Promise.all([
         apiService.getPlatformSettings(),
         apiService.getSystemStatus(),
+        apiService.getAuthConfig(),
       ]);
       setSettings(cfg);
       setSystemStatus(sys);
+      setAuthConfig(authCfg);
     } catch (err) {
       setError(extractApiErrorMessage(err, 'Failed to load platform settings.'));
     }
@@ -306,6 +313,48 @@ export function AdminSettingsSystemPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Social OAuth 2.0 Providers Readiness Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <KeyRound className="h-4 w-4 text-brand-500" />
+            Social Login Providers (Google, GitHub &amp; LinkedIn OAuth 2.0 / OIDC)
+          </CardTitle>
+          <CardDescription>
+            Register the Authorized Redirect URIs below in each provider&apos;s developer console and add the Client ID &amp; Secret to <code className="font-mono">backend/.env</code>.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 md:grid-cols-3 text-xs">
+            {(['google', 'github', 'linkedin'] as const).map((key) => {
+              const info = authConfig?.oauth_providers?.[key];
+              const label =
+                info?.label || (key === 'github' ? 'GitHub' : key === 'linkedin' ? 'LinkedIn' : 'Google');
+              const enabled = Boolean(info?.enabled);
+              return (
+                <div
+                  key={key}
+                  className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.02] p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-900 dark:text-white">
+                      {label}
+                    </span>
+                    <Badge variant={enabled ? 'success' : 'warning'}>
+                      {enabled ? 'Configured' : 'Unconfigured'}
+                    </Badge>
+                  </div>
+                  <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 break-all">
+                    {info?.callback_url ||
+                      `http://127.0.0.1:8000/api/v1/auth/oauth/${key}/callback`}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
