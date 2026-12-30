@@ -1,20 +1,24 @@
-"""Skill generation, evaluation, workspace CRUD, and ZIP export endpoints."""
+"""Skill generation, evaluation, workspace CRUD, import, duplicate, and ZIP export endpoints."""
 
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Body, Depends, Query, Request, Response, status
+from pydantic import ValidationError
 
+from app.core.exceptions import ValidationException
 from app.schemas.auth import UserPublic
 from app.schemas.common import APIResponse, SkillDraftCreate
 from app.schemas.skill import (
+    SkillDuplicateRequest,
     SkillEvaluationReport,
     SkillEvaluationRequest,
     SkillGenerateRequest,
     SkillGenerationResponse,
     SkillRecord,
     SkillUpdateRequest,
+    SkillZipImportRequest,
     slugify_skill_name,
 )
 from app.services.dependencies import get_current_user, get_skill_service
@@ -52,6 +56,47 @@ async def evaluate_preview_skill(
     """Run deterministic structural/security lint and optional AI rubric review on a preview."""
     report = await skill_service.evaluate_preview_skill(payload, current_user=current_user)
     return APIResponse(data=report)
+
+
+@router.post(
+    "/import",
+    response_model=APIResponse[SkillRecord],
+    status_code=status.HTTP_201_CREATED,
+    summary="Import and validate a skill package from a ZIP archive",
+)
+async def import_skill_package(
+    request: Request,
+    name: Optional[str] = Query(default=None, max_length=120),
+    category: str = Query(default="engineering", max_length=60),
+    current_user: UserPublic = Depends(get_current_user),
+    skill_service: SkillService = Depends(get_skill_service),
+) -> APIResponse[SkillRecord]:
+    """Import a skill package from either a JSON base64 payload or raw application/zip body."""
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "application/json" in content_type:
+        raw_json = await request.json()
+        try:
+            parsed = SkillZipImportRequest.model_validate(raw_json)
+        except ValidationError as exc:
+            raise ValidationException(
+                "Invalid ZIP import request payload.",
+                details={"errors": exc.errors()},
+            ) from exc
+        archive_bytes = skill_service.decode_base64_zip(parsed.archive_base64)
+        resolved_name = parsed.name or name
+        resolved_category = parsed.category or category
+    else:
+        archive_bytes = await request.body()
+        resolved_name = name
+        resolved_category = category
+
+    imported = await skill_service.import_skill_zip(
+        archive_bytes,
+        current_user=current_user,
+        name_override=resolved_name,
+        category=resolved_category,
+    )
+    return APIResponse(data=imported)
 
 
 @router.get(
@@ -143,6 +188,27 @@ async def update_skill(
         skill_id, payload, current_user=current_user
     )
     return APIResponse(data=updated)
+
+
+@router.post(
+    "/{skill_id}/duplicate",
+    response_model=APIResponse[SkillRecord],
+    status_code=status.HTTP_201_CREATED,
+    summary="Duplicate an existing skill package into a new editable draft",
+)
+async def duplicate_skill(
+    skill_id: str,
+    payload: Optional[SkillDuplicateRequest] = Body(default=None),
+    current_user: UserPublic = Depends(get_current_user),
+    skill_service: SkillService = Depends(get_skill_service),
+) -> APIResponse[SkillRecord]:
+    """Clone an existing skill package so changes can be tested safely without mutating the original."""
+    cloned = await skill_service.duplicate_skill(
+        skill_id,
+        current_user=current_user,
+        new_name=payload.name if payload else None,
+    )
+    return APIResponse(data=cloned)
 
 
 @router.post(

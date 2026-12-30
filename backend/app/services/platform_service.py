@@ -1,23 +1,27 @@
-"""Platform service managing settings, user quotas, templates, analytics, and moderation."""
+"""Platform service managing settings, quotas, templates, analytics, moderation, readiness, and audits."""
 
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from app.ai.service import AIServiceInterface
 from app.core.config import Settings
 from app.core.exceptions import NotFoundException
+from app.core.logging import request_id_ctx
 from app.db.base import StorageAdapter
 from app.schemas.auth import UserPublic
 from app.schemas.platform import (
     AdminOverview,
     AdminSkillRow,
     AdminUserRow,
+    AuditLogEntry,
     DailyUsagePoint,
     GenerationLogEntry,
     PlatformSettings,
     PlatformSettingsUpdate,
+    ProductionReadinessReport,
+    ReadinessCheckItem,
     SkillTemplate,
     SkillTemplateCreate,
     SkillTemplateUpdate,
@@ -31,7 +35,7 @@ SETTINGS_ITEM_ID = "platform_settings"
 
 
 class PlatformService:
-    """Business logic for platform settings, starter templates, user quotas, and admin analytics."""
+    """Business logic for platform settings, templates, quotas, readiness checks, and admin governance."""
 
     def __init__(
         self,
@@ -42,6 +46,30 @@ class PlatformService:
         self._storage = storage
         self._settings = settings
         self._ai_service = ai_service
+
+    async def _audit(
+        self,
+        action: str,
+        *,
+        actor: Optional[UserPublic] = None,
+        target_type: Optional[str] = None,
+        target_id: Optional[str] = None,
+        ip_address: Optional[str] = None,
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        await self._storage.record_audit_log(
+            {
+                "request_id": request_id_ctx.get("-"),
+                "actor_user_id": actor.id if actor else None,
+                "actor_email": actor.email if actor else None,
+                "action": action,
+                "target_type": target_type,
+                "target_id": target_id,
+                "ip_address": ip_address,
+                "status": "success",
+                "details": details or {},
+            }
+        )
 
     async def get_platform_settings(self) -> PlatformSettings:
         """Load persisted platform settings or fall back to environment defaults."""
@@ -55,23 +83,40 @@ class PlatformService:
         )
         if not stored:
             return defaults
-        merged = {**defaults.model_dump(), **{k: v for k, v in stored.items() if k in defaults.model_fields}}
+        merged = {
+            **defaults.model_dump(),
+            **{k: v for k, v in stored.items() if k in defaults.model_fields},
+        }
         return PlatformSettings(**merged)
 
     async def update_platform_settings(
-        self, payload: PlatformSettingsUpdate
+        self,
+        payload: PlatformSettingsUpdate,
+        *,
+        acting_admin: Optional[UserPublic] = None,
+        ip_address: Optional[str] = None,
     ) -> PlatformSettings:
-        """Persist updated platform settings."""
+        """Persist updated platform settings and record an audit trail event."""
         current = await self.get_platform_settings()
         updated_dict = current.model_dump()
+        changed_fields: Dict[str, Any] = {}
         for field_name, value in payload.model_dump(exclude_unset=True).items():
             if value is not None:
                 updated_dict[field_name] = value
+                changed_fields[field_name] = value
         validated = PlatformSettings(**updated_dict)
         await self._storage.put_item(
             SETTINGS_COLLECTION,
             SETTINGS_ITEM_ID,
             validated.model_dump(),
+        )
+        await self._audit(
+            "admin.settings.updated",
+            actor=acting_admin,
+            target_type="platform_settings",
+            target_id=SETTINGS_ITEM_ID,
+            ip_address=ip_address,
+            details=changed_fields,
         )
         return validated
 
@@ -128,27 +173,68 @@ class PlatformService:
         rows = await self._storage.list_templates(active_only=active_only)
         return [SkillTemplate(**row) for row in rows]
 
-    async def create_template(self, payload: SkillTemplateCreate) -> SkillTemplate:
+    async def create_template(
+        self,
+        payload: SkillTemplateCreate,
+        *,
+        acting_admin: Optional[UserPublic] = None,
+        ip_address: Optional[str] = None,
+    ) -> SkillTemplate:
         tpl_id = f"tpl_{uuid4().hex[:10]}"
         saved = await self._storage.save_template({"id": tpl_id, **payload.model_dump()})
+        await self._audit(
+            "admin.template.created",
+            actor=acting_admin,
+            target_type="template",
+            target_id=tpl_id,
+            ip_address=ip_address,
+            details={"title": saved["title"], "category": saved["category"]},
+        )
         return SkillTemplate(**saved)
 
     async def update_template(
-        self, template_id: str, payload: SkillTemplateUpdate
+        self,
+        template_id: str,
+        payload: SkillTemplateUpdate,
+        *,
+        acting_admin: Optional[UserPublic] = None,
+        ip_address: Optional[str] = None,
     ) -> SkillTemplate:
         existing = await self._storage.get_template(template_id)
         if existing is None:
             raise NotFoundException(f"Starter template '{template_id}' not found.")
-        merged = {**existing, **payload.model_dump(exclude_unset=True)}
+        changes = payload.model_dump(exclude_unset=True)
+        merged = {**existing, **changes}
         saved = await self._storage.save_template(merged)
+        await self._audit(
+            "admin.template.updated",
+            actor=acting_admin,
+            target_type="template",
+            target_id=template_id,
+            ip_address=ip_address,
+            details={"title": saved["title"], "fields": list(changes.keys())},
+        )
         return SkillTemplate(**saved)
 
-    async def delete_template(self, template_id: str) -> None:
+    async def delete_template(
+        self,
+        template_id: str,
+        *,
+        acting_admin: Optional[UserPublic] = None,
+        ip_address: Optional[str] = None,
+    ) -> None:
         deleted = await self._storage.delete_template(template_id)
         if not deleted:
             raise NotFoundException(f"Starter template '{template_id}' not found.")
+        await self._audit(
+            "admin.template.deleted",
+            actor=acting_admin,
+            target_type="template",
+            target_id=template_id,
+            ip_address=ip_address,
+        )
 
-    # --- Admin Overview, Analytics, Moderation, Logs ---
+    # --- Admin Overview, Analytics, Moderation, Logs, Audit & Readiness ---
     async def get_admin_overview(self) -> AdminOverview:
         platform_cfg = await self.get_platform_settings()
         users = await self._storage.list_users(limit=10000, offset=0)
@@ -386,10 +472,28 @@ class PlatformService:
             )
         return rows
 
-    async def delete_admin_skill(self, skill_id: str) -> None:
+    async def delete_admin_skill(
+        self,
+        skill_id: str,
+        *,
+        acting_admin: Optional[UserPublic] = None,
+        ip_address: Optional[str] = None,
+    ) -> None:
+        existing = await self._storage.get_skill(skill_id)
         deleted = await self._storage.delete_skill(skill_id)
         if not deleted:
             raise NotFoundException(f"Skill '{skill_id}' not found.")
+        await self._audit(
+            "admin.skill.deleted",
+            actor=acting_admin,
+            target_type="skill",
+            target_id=skill_id,
+            ip_address=ip_address,
+            details={
+                "skill_name": existing.get("name") if existing else None,
+                "owner_id": existing.get("owner_id") if existing else None,
+            },
+        )
 
     async def list_generation_logs(
         self,
@@ -430,3 +534,35 @@ class PlatformService:
                 )
             )
         return entries
+
+    async def list_audit_logs(
+        self,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        action: Optional[str] = None,
+        actor_user_id: Optional[str] = None,
+    ) -> List[AuditLogEntry]:
+        rows = await self._storage.list_audit_logs(
+            limit=max(1, min(500, limit)),
+            offset=max(0, offset),
+            action=action,
+            actor_user_id=actor_user_id,
+        )
+        return [AuditLogEntry(**row) for row in rows]
+
+    async def get_production_readiness(self) -> ProductionReadinessReport:
+        """Evaluate live environment, security settings, and storage health for production."""
+        report = self._settings.evaluate_production_readiness()
+        storage_health = await self._storage.health_check()
+        checks = [ReadinessCheckItem(**c) for c in report["checks"]]
+        return ProductionReadinessReport(
+            overall_status=report["overall_status"],
+            readiness_score=report["readiness_score"],
+            environment=report["environment"],
+            pass_count=report["pass_count"],
+            warning_count=report["warning_count"],
+            fail_count=report["fail_count"],
+            storage_connected=storage_health.connected,
+            checks=checks,
+        )

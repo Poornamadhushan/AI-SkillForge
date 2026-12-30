@@ -7,7 +7,11 @@ from urllib.parse import urlencode
 import httpx
 
 from app.core.config import Settings
-from app.core.exceptions import AuthenticationException, ConfigurationException
+from app.core.exceptions import (
+    AuthenticationException,
+    ConfigurationException,
+    ForbiddenException,
+)
 from app.core.logging import get_logger
 from app.core.security import create_oauth_state_token, decode_oauth_state_token
 from app.schemas.auth import OAuthProvider, OAuthProviderStatus
@@ -66,12 +70,29 @@ class OAuthService:
             )
         raise ConfigurationException(f"Unsupported OAuth provider '{provider}'.")
 
+    def get_active_providers(self) -> Tuple[OAuthProvider, ...]:
+        """Return only OAuth providers activated in OAUTH_ACTIVE_PROVIDERS."""
+        all_supported: Tuple[OAuthProvider, ...] = ("google", "github", "linkedin")
+        configured_active = {
+            p.strip().lower() for p in self._settings.oauth_active_providers if p.strip()
+        }
+        return tuple(p for p in all_supported if p in configured_active)
+
+    def _assert_provider_active(self, provider: OAuthProvider) -> None:
+        if provider not in self.get_active_providers():
+            label = PROVIDER_LABELS.get(provider, provider.title())
+            raise ForbiddenException(
+                f"{label} sign-in is currently deactivated by the administrator."
+            )
+
     def is_provider_enabled(self, provider: OAuthProvider) -> bool:
+        if provider not in self.get_active_providers():
+            return False
         client_id, client_secret = self._get_credentials(provider)
         return bool(client_id and client_secret)
 
     def get_provider_statuses(self) -> Dict[OAuthProvider, OAuthProviderStatus]:
-        providers: Tuple[OAuthProvider, ...] = ("google", "github", "linkedin")
+        providers = self.get_active_providers()
         return {
             p: OAuthProviderStatus(
                 provider=p,
@@ -83,6 +104,7 @@ class OAuthService:
         }
 
     def _require_credentials(self, provider: OAuthProvider) -> Tuple[str, str]:
+        self._assert_provider_active(provider)
         client_id, client_secret = self._get_credentials(provider)
         if not client_id or not client_secret:
             label = PROVIDER_LABELS[provider]

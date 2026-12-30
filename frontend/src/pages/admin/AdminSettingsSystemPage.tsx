@@ -319,15 +319,21 @@ export function AdminSettingsSystemPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm">
             <KeyRound className="h-4 w-4 text-brand-500" />
-            Social Login Providers (Google, GitHub &amp; LinkedIn OAuth 2.0 / OIDC)
+            Active Social Login Providers (OAuth 2.0 / OIDC)
           </CardTitle>
           <CardDescription>
-            Register the Authorized Redirect URIs below in each provider&apos;s developer console and add the Client ID &amp; Secret to <code className="font-mono">backend/.env</code>.
+            Register the Authorized Redirect URI below in the provider&apos;s developer console and configure Client ID &amp; Secret on the backend.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 md:grid-cols-3 text-xs">
-            {(['google', 'github', 'linkedin'] as const).map((key) => {
+            {(['google', 'github', 'linkedin'] as const)
+              .filter((key) =>
+                authConfig?.oauth_providers
+                  ? authConfig.oauth_providers[key] !== undefined
+                  : key === 'google'
+              )
+              .map((key) => {
               const info = authConfig?.oauth_providers?.[key];
               const label =
                 info?.label || (key === 'github' ? 'GitHub' : key === 'linkedin' ? 'LinkedIn' : 'Google');

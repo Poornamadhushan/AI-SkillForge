@@ -1,6 +1,6 @@
 """Schemas for platform settings, user quotas, starter templates, and admin analytics."""
 
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -193,3 +193,41 @@ class AdminSkillRow(SkillRecord):
 
     owner_email: Optional[str] = None
     owner_name: Optional[str] = None
+
+
+class AuditLogEntry(BaseModel):
+    """Immutable security or administrative governance audit log entry."""
+
+    id: int
+    recorded_at: str
+    request_id: str
+    actor_user_id: Optional[str] = None
+    actor_email: Optional[str] = None
+    action: str
+    target_type: Optional[str] = None
+    target_id: Optional[str] = None
+    ip_address: Optional[str] = None
+    status: str = "success"
+    details: Dict[str, Any] = Field(default_factory=dict)
+
+
+class ReadinessCheckItem(BaseModel):
+    """Single production readiness check item."""
+
+    id: str
+    label: str
+    status: Literal["pass", "warning", "fail"]
+    detail: str
+
+
+class ProductionReadinessReport(BaseModel):
+    """Live production readiness and security posture report for administrators."""
+
+    overall_status: Literal["ready", "warnings", "action_required"]
+    readiness_score: int = Field(ge=0, le=100)
+    environment: str
+    pass_count: int
+    warning_count: int
+    fail_count: int
+    storage_connected: bool
+    checks: List[ReadinessCheckItem]

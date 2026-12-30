@@ -144,11 +144,69 @@ class StorageAdapter(ABC):
 
     @abstractmethod
     async def update_user(self, user_id: str, updates: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Update fields (role, is_active, daily_limit, etc.) on an existing user."""
+        """Update fields (role, is_active, daily_limit, password_hash, token_version, etc.) on a user."""
 
     @abstractmethod
     async def count_users(self) -> int:
         """Return total number of registered users."""
+
+    # --- Token Replay & Session Revocation ---
+    @abstractmethod
+    async def consume_token_jti(
+        self,
+        *,
+        jti: str,
+        purpose: str,
+        expires_at: str,
+        user_id: Optional[str] = None,
+    ) -> bool:
+        """Atomically record a token JTI as consumed/revoked. Returns True on first insert, False if already present."""
+
+    @abstractmethod
+    async def is_token_jti_consumed(
+        self,
+        jti: str,
+        *,
+        purpose: Optional[str] = None,
+    ) -> bool:
+        """Return True if a token JTI has been consumed or revoked."""
+
+    # --- Personal API Keys ---
+    @abstractmethod
+    async def create_api_key(self, key_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Persist a hashed personal API key record."""
+
+    @abstractmethod
+    async def get_api_key_by_hash(self, key_hash: str) -> Optional[Dict[str, Any]]:
+        """Look up an API key record by SHA-256 key hash."""
+
+    @abstractmethod
+    async def list_api_keys(self, user_id: str) -> List[Dict[str, Any]]:
+        """List API key metadata belonging to a user (never returns raw key or hash)."""
+
+    @abstractmethod
+    async def revoke_api_key(self, key_id: str, user_id: str) -> bool:
+        """Deactivate or remove a personal API key owned by user_id."""
+
+    @abstractmethod
+    async def touch_api_key_usage(self, key_id: str) -> None:
+        """Update last_used_at timestamp on an API key."""
+
+    # --- Security & Governance Audit Logs ---
+    @abstractmethod
+    async def record_audit_log(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+        """Append an immutable security or admin governance audit event."""
+
+    @abstractmethod
+    async def list_audit_logs(
+        self,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        action: Optional[str] = None,
+        actor_user_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Query recent security and administrative audit events."""
 
     # --- Token Usage, Analytics & Logs ---
     @abstractmethod

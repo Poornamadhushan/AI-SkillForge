@@ -193,6 +193,20 @@ class SkillUpdateRequest(BaseModel):
     files: Optional[List[SkillFile]] = None
 
 
+class SkillDuplicateRequest(BaseModel):
+    """Optional custom name when cloning an existing skill package."""
+
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+
+
+class SkillZipImportRequest(BaseModel):
+    """Base64-encoded ZIP archive payload for safe skill package import."""
+
+    archive_base64: str = Field(min_length=16, max_length=4_000_000)
+    name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    category: str = Field(default="engineering", min_length=2, max_length=60)
+
+
 class SkillRecord(BaseModel):
     """Full persisted skill record returned by /api/v1/skills endpoints."""
 

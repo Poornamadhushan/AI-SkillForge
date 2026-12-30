@@ -3,6 +3,7 @@
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -120,6 +121,22 @@ class RateLimitException(AppException):
         )
 
 
+class PayloadTooLargeException(AppException):
+    """Raised when a client sends an HTTP body exceeding MAX_REQUEST_BODY_BYTES."""
+
+    def __init__(
+        self,
+        message: str = "Request payload exceeds the maximum allowed size.",
+        details: Optional[Dict[str, Any]] = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code="PAYLOAD_TOO_LARGE",
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            details=details,
+        )
+
+
 class ConfigurationException(AppException):
     """Raised when required environment or service configuration is invalid or missing."""
 
@@ -222,19 +239,24 @@ def register_exception_handlers(app: FastAPI) -> None:
             headers["Retry-After"] = str(exc.details["retry_after_seconds"])
         return JSONResponse(
             status_code=exc.status_code,
-            content=_error_payload(exc.code, exc.message, exc.details),
+            content=jsonable_encoder(_error_payload(exc.code, exc.message, exc.details)),
             headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
-        logger.warning("Request validation error: %s", exc.errors())
+        safe_errors = jsonable_encoder(exc.errors())
+        logger.warning("Request validation error: %s", safe_errors)
+        first_msg = "One or more request parameters failed validation."
+        if safe_errors and isinstance(safe_errors[0], dict) and safe_errors[0].get("msg"):
+            raw_msg = str(safe_errors[0]["msg"])
+            first_msg = raw_msg.removeprefix("Value error, ").strip() or first_msg
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content=_error_payload(
                 "REQUEST_VALIDATION_ERROR",
-                "One or more request parameters failed validation.",
-                {"errors": exc.errors()},
+                first_msg,
+                {"errors": safe_errors},
             ),
         )
 

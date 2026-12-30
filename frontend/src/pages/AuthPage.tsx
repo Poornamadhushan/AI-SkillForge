@@ -111,7 +111,14 @@ export function AuthPage() {
   const [firstUserSetup, setFirstUserSetup] = useState(false);
   const [oauthProviders, setOauthProviders] = useState<
      Partial<Record<OAuthProvider, OAuthProviderStatus>>
-  >({});
+  >({
+    google: {
+      provider: 'google',
+      label: 'Google',
+      enabled: false,
+      callback_url: '',
+    },
+  });
   const [mode, setMode] = useState<'signin' | 'signup'>(
     searchParams.get('mode') === 'signup' ? 'signup' : 'signin'
   );
@@ -254,6 +261,10 @@ export function AuthPage() {
   };
 
   const anyBusy = submitting || Boolean(oauthLoading) || exchangingTicket;
+  const activeSocialProviders = SOCIAL_PROVIDERS.filter(
+    (p) => oauthProviders[p.id] !== undefined
+  );
+  const activeSocialNames = activeSocialProviders.map((p) => p.label).join(', ');
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fafafa] dark:bg-[#060913] text-slate-900 dark:text-slate-100 bg-grid-pattern">
@@ -282,7 +293,9 @@ export function AuthPage() {
             <p className="text-sm text-slate-500 dark:text-slate-400 max-w-sm">
               {mode === 'signin'
                 ? 'Continue with one click or sign in with your email to open Skill Studio'
-                : 'Use Google, GitHub, LinkedIn, or email to start building AI skills'}
+                : activeSocialNames
+                  ? `Use ${activeSocialNames} or email to start building AI skills`
+                  : 'Sign up with your email to start building AI skills'}
             </p>
           </div>
 
@@ -356,9 +369,10 @@ export function AuthPage() {
                   </div>
                 )}
 
-                {/* One-Click Social Sign-In Buttons (Google, GitHub, LinkedIn) */}
+                {/* One-Click Social Sign-In Buttons (Active Providers Only) */}
+                {activeSocialProviders.length > 0 && (
                 <div className="space-y-2.5" role="group" aria-label="Social account sign in">
-                  {SOCIAL_PROVIDERS.map(({ id, label, hoverRing, Icon }) => {
+                  {activeSocialProviders.map(({ id, label, hoverRing, Icon }) => {
                     const isLoading = oauthLoading === id;
                     const isLastUsed = lastMethod === id;
                     return (
@@ -392,6 +406,7 @@ export function AuthPage() {
                     );
                   })}
                 </div>
+                )}
 
                 {/* Friendly inline guidance when an OAuth provider isn't configured in .env yet */}
                 {unconfiguredHint && (

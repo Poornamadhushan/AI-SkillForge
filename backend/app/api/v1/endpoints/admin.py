@@ -1,19 +1,22 @@
-"""Administrator-only endpoints for overview, analytics, users, moderation, templates, settings, and logs."""
+"""Administrator-only endpoints for overview, analytics, users, moderation, templates, settings, readiness, and audits."""
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from app.core.config import Settings, get_settings
+from app.core.rate_limit import extract_client_ip
 from app.schemas.auth import AdminUserRoleUpdate, UserPublic
 from app.schemas.common import APIResponse
 from app.schemas.platform import (
     AdminOverview,
     AdminSkillRow,
     AdminUserRow,
+    AuditLogEntry,
     GenerationLogEntry,
     PlatformSettings,
     PlatformSettingsUpdate,
+    ProductionReadinessReport,
     SkillTemplate,
     SkillTemplateCreate,
     SkillTemplateUpdate,
@@ -78,13 +81,17 @@ async def list_users(
 async def update_user(
     user_id: str,
     payload: AdminUserRoleUpdate,
+    request: Request,
     admin_user: UserPublic = Depends(require_admin),
+    settings: Settings = Depends(get_settings),
     auth_service: AuthService = Depends(get_auth_service),
 ) -> APIResponse[UserPublic]:
+    client_ip = extract_client_ip(request, settings)
     updated = await auth_service.update_user(
         target_user_id=user_id,
         payload=payload,
         acting_admin=admin_user,
+        ip_address=client_ip,
     )
     return APIResponse(data=updated)
 
@@ -116,10 +123,17 @@ async def list_all_skills_for_moderation(
 )
 async def moderate_delete_skill(
     skill_id: str,
-    _admin: UserPublic = Depends(require_admin),
+    request: Request,
+    admin_user: UserPublic = Depends(require_admin),
+    settings: Settings = Depends(get_settings),
     platform_service: PlatformService = Depends(get_platform_service),
 ) -> APIResponse[dict]:
-    await platform_service.delete_admin_skill(skill_id)
+    client_ip = extract_client_ip(request, settings)
+    await platform_service.delete_admin_skill(
+        skill_id,
+        acting_admin=admin_user,
+        ip_address=client_ip,
+    )
     return APIResponse(data={"deleted": True, "id": skill_id})
 
 
@@ -144,10 +158,17 @@ async def list_admin_templates(
 )
 async def create_admin_template(
     payload: SkillTemplateCreate,
-    _admin: UserPublic = Depends(require_admin),
+    request: Request,
+    admin_user: UserPublic = Depends(require_admin),
+    settings: Settings = Depends(get_settings),
     platform_service: PlatformService = Depends(get_platform_service),
 ) -> APIResponse[SkillTemplate]:
-    created = await platform_service.create_template(payload)
+    client_ip = extract_client_ip(request, settings)
+    created = await platform_service.create_template(
+        payload,
+        acting_admin=admin_user,
+        ip_address=client_ip,
+    )
     return APIResponse(data=created)
 
 
@@ -159,10 +180,18 @@ async def create_admin_template(
 async def update_admin_template(
     template_id: str,
     payload: SkillTemplateUpdate,
-    _admin: UserPublic = Depends(require_admin),
+    request: Request,
+    admin_user: UserPublic = Depends(require_admin),
+    settings: Settings = Depends(get_settings),
     platform_service: PlatformService = Depends(get_platform_service),
 ) -> APIResponse[SkillTemplate]:
-    updated = await platform_service.update_template(template_id, payload)
+    client_ip = extract_client_ip(request, settings)
+    updated = await platform_service.update_template(
+        template_id,
+        payload,
+        acting_admin=admin_user,
+        ip_address=client_ip,
+    )
     return APIResponse(data=updated)
 
 
@@ -173,10 +202,17 @@ async def update_admin_template(
 )
 async def delete_admin_template(
     template_id: str,
-    _admin: UserPublic = Depends(require_admin),
+    request: Request,
+    admin_user: UserPublic = Depends(require_admin),
+    settings: Settings = Depends(get_settings),
     platform_service: PlatformService = Depends(get_platform_service),
 ) -> APIResponse[dict]:
-    await platform_service.delete_template(template_id)
+    client_ip = extract_client_ip(request, settings)
+    await platform_service.delete_template(
+        template_id,
+        acting_admin=admin_user,
+        ip_address=client_ip,
+    )
     return APIResponse(data={"deleted": True, "id": template_id})
 
 
@@ -200,10 +236,17 @@ async def get_platform_settings(
 )
 async def update_platform_settings(
     payload: PlatformSettingsUpdate,
-    _admin: UserPublic = Depends(require_admin),
+    request: Request,
+    admin_user: UserPublic = Depends(require_admin),
+    settings: Settings = Depends(get_settings),
     platform_service: PlatformService = Depends(get_platform_service),
 ) -> APIResponse[PlatformSettings]:
-    cfg = await platform_service.update_platform_settings(payload)
+    client_ip = extract_client_ip(request, settings)
+    cfg = await platform_service.update_platform_settings(
+        payload,
+        acting_admin=admin_user,
+        ip_address=client_ip,
+    )
     return APIResponse(data=cfg)
 
 
@@ -228,6 +271,41 @@ async def list_generation_logs(
 
 
 @router.get(
+    "/audit-logs",
+    response_model=APIResponse[List[AuditLogEntry]],
+    summary="List immutable security and administrative governance audit logs (admin only)",
+)
+async def list_audit_logs(
+    limit: int = 100,
+    offset: int = 0,
+    action: Optional[str] = None,
+    actor_user_id: Optional[str] = None,
+    _admin: UserPublic = Depends(require_admin),
+    platform_service: PlatformService = Depends(get_platform_service),
+) -> APIResponse[List[AuditLogEntry]]:
+    entries = await platform_service.list_audit_logs(
+        limit=limit,
+        offset=offset,
+        action=action,
+        actor_user_id=actor_user_id,
+    )
+    return APIResponse(data=entries)
+
+
+@router.get(
+    "/readiness",
+    response_model=APIResponse[ProductionReadinessReport],
+    summary="Evaluate live production readiness and security checklist (admin only)",
+)
+async def get_production_readiness(
+    _admin: UserPublic = Depends(require_admin),
+    platform_service: PlatformService = Depends(get_platform_service),
+) -> APIResponse[ProductionReadinessReport]:
+    report = await platform_service.get_production_readiness()
+    return APIResponse(data=report)
+
+
+@router.get(
     "/limits",
     response_model=APIResponse[dict],
     summary="Inspect configured rate-limit and budget guardrails (admin only)",
@@ -241,11 +319,17 @@ async def get_rate_limit_config(
     return APIResponse(
         data={
             "rate_limit_enabled": settings.rate_limit_enabled,
+            "auth_requests_per_window": settings.rate_limit_auth_requests,
+            "auth_window_seconds": settings.rate_limit_auth_window_seconds,
             "generate_requests_per_window": settings.rate_limit_generate_requests,
             "generate_window_seconds": settings.rate_limit_generate_window_seconds,
             "daily_generation_cap_per_user": platform_cfg.default_daily_generation_limit,
+            "evaluate_requests_per_window": settings.rate_limit_evaluate_requests,
+            "evaluate_window_seconds": settings.rate_limit_evaluate_window_seconds,
+            "daily_evaluation_cap_per_user": settings.rate_limit_daily_evaluation_cap_per_user,
             "max_prompt_chars": settings.ai_max_prompt_chars,
             "max_completion_tokens": platform_cfg.max_completion_tokens,
+            "max_request_body_bytes": settings.max_request_body_bytes,
             "signups_enabled": platform_cfg.signups_enabled,
             "ai_review_enabled": platform_cfg.ai_review_enabled,
             "note": "App-level guardrails protect against accidental bursts; configure Azure Portal alerts for billing enforcement.",

@@ -17,7 +17,7 @@ logger = get_logger(__name__)
 
 
 class SQLiteStorageAdapter(StorageAdapter):
-    """Async SQLite storage adapter for zero-dependency local development."""
+    """Async SQLite storage adapter with WAL concurrency, indexes, and audit trails."""
 
     backend_name = "sqlite"
 
@@ -31,6 +31,8 @@ class SQLiteStorageAdapter(StorageAdapter):
             self._conn = await aiosqlite.connect(str(self._db_path))
             self._conn.row_factory = aiosqlite.Row
             await self._conn.execute("PRAGMA journal_mode=WAL;")
+            await self._conn.execute("PRAGMA synchronous=NORMAL;")
+            await self._conn.execute("PRAGMA busy_timeout=5000;")
             await self._conn.execute("PRAGMA foreign_keys=ON;")
             await self._initialize_schema()
             logger.info("Connected to SQLite storage at %s", self._db_path)
@@ -64,6 +66,8 @@ class SQLiteStorageAdapter(StorageAdapter):
                 password_hash TEXT NOT NULL,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 daily_limit INTEGER,
+                avatar_url TEXT,
+                token_version INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -83,6 +87,56 @@ class SQLiteStorageAdapter(StorageAdapter):
 
             CREATE INDEX IF NOT EXISTS idx_user_oauth_user_id
             ON user_oauth_accounts (user_id);
+
+            CREATE TABLE IF NOT EXISTS consumed_tokens (
+                jti TEXT PRIMARY KEY,
+                purpose TEXT NOT NULL,
+                user_id TEXT,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_consumed_tokens_expires
+            ON consumed_tokens (expires_at);
+
+            CREATE TABLE IF NOT EXISTS api_keys (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                key_prefix TEXT NOT NULL,
+                key_hash TEXT NOT NULL UNIQUE,
+                scopes_json TEXT NOT NULL DEFAULT '["skills:read"]',
+                expires_at TEXT,
+                last_used_at TEXT,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_api_keys_user
+            ON api_keys (user_id, created_at DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_api_keys_hash
+            ON api_keys (key_hash);
+
+            CREATE TABLE IF NOT EXISTS audit_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                recorded_at TEXT NOT NULL,
+                request_id TEXT NOT NULL,
+                actor_user_id TEXT,
+                actor_email TEXT,
+                action TEXT NOT NULL,
+                target_type TEXT,
+                target_id TEXT,
+                ip_address TEXT,
+                status TEXT NOT NULL DEFAULT 'success',
+                details_json TEXT NOT NULL DEFAULT '{}'
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_audit_logs_recorded
+            ON audit_logs (recorded_at DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_audit_logs_action
+            ON audit_logs (action, recorded_at DESC);
 
             CREATE TABLE IF NOT EXISTS skills (
                 id TEXT PRIMARY KEY,
@@ -155,6 +209,10 @@ class SQLiteStorageAdapter(StorageAdapter):
             await self._conn.execute("ALTER TABLE users ADD COLUMN daily_limit INTEGER;")
         if "avatar_url" not in user_cols:
             await self._conn.execute("ALTER TABLE users ADD COLUMN avatar_url TEXT;")
+        if "token_version" not in user_cols:
+            await self._conn.execute(
+                "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1;"
+            )
 
         # Incremental migration for token_usage columns
         cursor = await self._conn.execute("PRAGMA table_info(token_usage);")
@@ -217,6 +275,17 @@ class SQLiteStorageAdapter(StorageAdapter):
                 ALTER TABLE token_usage_v4 RENAME TO token_usage;
                 """
             )
+
+        # Ensure indexes exist on token_usage (after any table migration)
+        await self._conn.executescript(
+            """
+            CREATE INDEX IF NOT EXISTS idx_token_usage_user_quota
+            ON token_usage (user_id, request_type, status, recorded_at);
+
+            CREATE INDEX IF NOT EXISTS idx_token_usage_recorded_at
+            ON token_usage (recorded_at DESC);
+            """
+        )
 
         # Seed default starter templates once per database
         seed_cursor = await self._conn.execute(
@@ -621,6 +690,13 @@ class SQLiteStorageAdapter(StorageAdapter):
         if not providers:
             providers.append("email")
 
+        row_keys = row.keys()
+        token_ver = (
+            int(row["token_version"])
+            if "token_version" in row_keys and row["token_version"] is not None
+            else 1
+        )
+
         return {
             "id": row["id"],
             "email": row["email"],
@@ -629,7 +705,8 @@ class SQLiteStorageAdapter(StorageAdapter):
             "password_hash": password_hash,
             "is_active": bool(row["is_active"]),
             "daily_limit": row["daily_limit"],
-            "avatar_url": row["avatar_url"] if "avatar_url" in row.keys() else None,
+            "avatar_url": row["avatar_url"] if "avatar_url" in row_keys else None,
+            "token_version": token_ver,
             "auth_providers": providers,
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
@@ -652,6 +729,7 @@ class SQLiteStorageAdapter(StorageAdapter):
             "is_active": bool(user_data.get("is_active", True)),
             "daily_limit": user_data.get("daily_limit"),
             "avatar_url": user_data.get("avatar_url"),
+            "token_version": int(user_data.get("token_version", 1)),
             "created_at": user_data.get("created_at") or now,
             "updated_at": now,
         }
@@ -660,8 +738,8 @@ class SQLiteStorageAdapter(StorageAdapter):
                 """
                 INSERT INTO users (
                     id, email, full_name, role, password_hash, is_active,
-                    daily_limit, avatar_url, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    daily_limit, avatar_url, token_version, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     record["id"],
@@ -672,6 +750,7 @@ class SQLiteStorageAdapter(StorageAdapter):
                     1 if record["is_active"] else 0,
                     record["daily_limit"],
                     record["avatar_url"],
+                    record["token_version"],
                     record["created_at"],
                     record["updated_at"],
                 ),
@@ -787,17 +866,35 @@ class SQLiteStorageAdapter(StorageAdapter):
         role = updates.get("role", existing["role"])
         is_active = updates.get("is_active", existing["is_active"])
         full_name = updates.get("full_name", existing["full_name"])
+        password_hash = updates.get("password_hash", existing["password_hash"])
+        avatar_url = (
+            updates["avatar_url"] if "avatar_url" in updates else existing.get("avatar_url")
+        )
         daily_limit = (
             updates["daily_limit"] if "daily_limit" in updates else existing["daily_limit"]
         )
+        token_version = int(updates.get("token_version", existing.get("token_version", 1)))
+        if updates.get("bump_token_version"):
+            token_version = int(existing.get("token_version", 1)) + 1
 
         await conn.execute(
             """
             UPDATE users
-            SET role = ?, is_active = ?, full_name = ?, daily_limit = ?, updated_at = ?
+            SET role = ?, is_active = ?, full_name = ?, password_hash = ?,
+                avatar_url = ?, daily_limit = ?, token_version = ?, updated_at = ?
             WHERE id = ?;
             """,
-            (role, 1 if is_active else 0, full_name, daily_limit, now, user_id),
+            (
+                role,
+                1 if is_active else 0,
+                full_name,
+                password_hash,
+                avatar_url,
+                daily_limit,
+                token_version,
+                now,
+                user_id,
+            ),
         )
         await conn.commit()
         return await self.get_user_by_id(user_id)
@@ -808,6 +905,229 @@ class SQLiteStorageAdapter(StorageAdapter):
         row = await cursor.fetchone()
         return int(row["cnt"] or 0)
 
+    # --- Token Replay & Session Revocation ---
+    async def consume_token_jti(
+        self,
+        *,
+        jti: str,
+        purpose: str,
+        expires_at: str,
+        user_id: Optional[str] = None,
+    ) -> bool:
+        conn = self._require_connection()
+        now = datetime.now(timezone.utc).isoformat()
+        # Opportunistically clean up expired token rows
+        await conn.execute("DELETE FROM consumed_tokens WHERE expires_at < ?;", (now,))
+        try:
+            await conn.execute(
+                """
+                INSERT INTO consumed_tokens (jti, purpose, user_id, expires_at, created_at)
+                VALUES (?, ?, ?, ?, ?);
+                """,
+                (jti, purpose, user_id, expires_at, now),
+            )
+            await conn.commit()
+            return True
+        except aiosqlite.IntegrityError:
+            await conn.commit()
+            return False
+
+    async def is_token_jti_consumed(
+        self,
+        jti: str,
+        *,
+        purpose: Optional[str] = None,
+    ) -> bool:
+        conn = self._require_connection()
+        now = datetime.now(timezone.utc).isoformat()
+        if purpose:
+            cursor = await conn.execute(
+                """
+                SELECT 1 FROM consumed_tokens
+                WHERE jti = ? AND purpose = ? AND expires_at >= ?;
+                """,
+                (jti, purpose, now),
+            )
+        else:
+            cursor = await conn.execute(
+                "SELECT 1 FROM consumed_tokens WHERE jti = ? AND expires_at >= ?;",
+                (jti, now),
+            )
+        return (await cursor.fetchone()) is not None
+
+    # --- Personal API Keys ---
+    def _row_to_api_key_dict(self, row: aiosqlite.Row, *, include_hash: bool = False) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {
+            "id": row["id"],
+            "user_id": row["user_id"],
+            "name": row["name"],
+            "key_prefix": row["key_prefix"],
+            "scopes": json.loads(row["scopes_json"] or '["skills:read"]'),
+            "expires_at": row["expires_at"],
+            "last_used_at": row["last_used_at"],
+            "is_active": bool(row["is_active"]),
+            "created_at": row["created_at"],
+        }
+        if include_hash:
+            payload["key_hash"] = row["key_hash"]
+        return payload
+
+    async def create_api_key(self, key_data: Dict[str, Any]) -> Dict[str, Any]:
+        conn = self._require_connection()
+        now = key_data.get("created_at") or datetime.now(timezone.utc).isoformat()
+        scopes = key_data.get("scopes") or ["skills:read"]
+        await conn.execute(
+            """
+            INSERT INTO api_keys (
+                id, user_id, name, key_prefix, key_hash, scopes_json,
+                expires_at, last_used_at, is_active, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                key_data["id"],
+                key_data["user_id"],
+                key_data["name"],
+                key_data["key_prefix"],
+                key_data["key_hash"],
+                json.dumps(scopes),
+                key_data.get("expires_at"),
+                None,
+                1,
+                now,
+            ),
+        )
+        await conn.commit()
+        cursor = await conn.execute("SELECT * FROM api_keys WHERE id = ?;", (key_data["id"],))
+        row = await cursor.fetchone()
+        assert row is not None
+        return self._row_to_api_key_dict(row, include_hash=False)
+
+    async def get_api_key_by_hash(self, key_hash: str) -> Optional[Dict[str, Any]]:
+        conn = self._require_connection()
+        cursor = await conn.execute(
+            "SELECT * FROM api_keys WHERE key_hash = ? AND is_active = 1;",
+            (key_hash,),
+        )
+        row = await cursor.fetchone()
+        if row is None:
+            return None
+        return self._row_to_api_key_dict(row, include_hash=True)
+
+    async def list_api_keys(self, user_id: str) -> List[Dict[str, Any]]:
+        conn = self._require_connection()
+        cursor = await conn.execute(
+            "SELECT * FROM api_keys WHERE user_id = ? ORDER BY created_at DESC;",
+            (user_id,),
+        )
+        rows = await cursor.fetchall()
+        return [self._row_to_api_key_dict(row, include_hash=False) for row in rows]
+
+    async def revoke_api_key(self, key_id: str, user_id: str) -> bool:
+        conn = self._require_connection()
+        cursor = await conn.execute(
+            "DELETE FROM api_keys WHERE id = ? AND user_id = ?;",
+            (key_id, user_id),
+        )
+        await conn.commit()
+        return cursor.rowcount > 0
+
+    async def touch_api_key_usage(self, key_id: str) -> None:
+        conn = self._require_connection()
+        now = datetime.now(timezone.utc).isoformat()
+        await conn.execute(
+            "UPDATE api_keys SET last_used_at = ? WHERE id = ?;",
+            (now, key_id),
+        )
+        await conn.commit()
+
+    # --- Security & Governance Audit Logs ---
+    async def record_audit_log(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+        conn = self._require_connection()
+        now = entry.get("recorded_at") or datetime.now(timezone.utc).isoformat()
+        details_obj = entry.get("details") or {}
+        cursor = await conn.execute(
+            """
+            INSERT INTO audit_logs (
+                recorded_at, request_id, actor_user_id, actor_email, action,
+                target_type, target_id, ip_address, status, details_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """,
+            (
+                now,
+                entry.get("request_id", "-"),
+                entry.get("actor_user_id"),
+                entry.get("actor_email"),
+                entry["action"],
+                entry.get("target_type"),
+                entry.get("target_id"),
+                entry.get("ip_address"),
+                entry.get("status", "success"),
+                json.dumps(details_obj),
+            ),
+        )
+        await conn.commit()
+        return {
+            "id": int(cursor.lastrowid or 0),
+            "recorded_at": now,
+            "request_id": entry.get("request_id", "-"),
+            "actor_user_id": entry.get("actor_user_id"),
+            "actor_email": entry.get("actor_email"),
+            "action": entry["action"],
+            "target_type": entry.get("target_type"),
+            "target_id": entry.get("target_id"),
+            "ip_address": entry.get("ip_address"),
+            "status": entry.get("status", "success"),
+            "details": details_obj,
+        }
+
+    async def list_audit_logs(
+        self,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+        action: Optional[str] = None,
+        actor_user_id: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        conn = self._require_connection()
+        clauses: List[str] = []
+        params: List[Any] = []
+        if action:
+            clauses.append("action = ?")
+            params.append(action)
+        if actor_user_id:
+            clauses.append("actor_user_id = ?")
+            params.append(actor_user_id)
+
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.extend([limit, offset])
+        cursor = await conn.execute(
+            f"""
+            SELECT * FROM audit_logs
+            {where}
+            ORDER BY id DESC
+            LIMIT ? OFFSET ?;
+            """,
+            tuple(params),
+        )
+        rows = await cursor.fetchall()
+        return [
+            {
+                "id": int(r["id"]),
+                "recorded_at": r["recorded_at"],
+                "request_id": r["request_id"],
+                "actor_user_id": r["actor_user_id"],
+                "actor_email": r["actor_email"],
+                "action": r["action"],
+                "target_type": r["target_type"],
+                "target_id": r["target_id"],
+                "ip_address": r["ip_address"],
+                "status": r["status"],
+                "details": json.loads(r["details_json"] or "{}"),
+            }
+            for r in rows
+        ]
+
+    # --- Token Usage, Analytics & Logs ---
     async def record_token_usage(self, record: Dict[str, Any]) -> None:
         conn = self._require_connection()
         now = record.get("recorded_at") or datetime.now(timezone.utc).isoformat()
