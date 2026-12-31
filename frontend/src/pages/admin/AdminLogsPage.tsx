@@ -113,10 +113,10 @@ export function AdminLogsPage() {
                     </td>
                     <td className="py-3 pr-4">
                       <p className="font-semibold text-slate-900 dark:text-white">
-                        {log.skill_name || '—'}
+                        {log.skill_name || '-'}
                       </p>
                       <p className="font-mono text-slate-500">
-                        {log.user_email || log.user_id || '—'}
+                        {log.user_email || log.user_id || '-'}
                       </p>
                     </td>
                     <td className="py-3 pr-4 font-mono">
@@ -127,10 +127,10 @@ export function AdminLogsPage() {
                       <p>
                         {log.total_tokens !== null && log.total_tokens !== undefined
                           ? `${log.total_tokens.toLocaleString()} tok`
-                          : '—'}
+                          : '-'}
                       </p>
                       <p className="text-slate-500">
-                        {log.latency_ms ? `${Math.round(log.latency_ms)}ms` : '—'}
+                        {log.latency_ms ? `${Math.round(log.latency_ms)}ms` : '-'}
                       </p>
                     </td>
                     <td className="py-3 max-w-sm">
@@ -142,7 +142,7 @@ export function AdminLogsPage() {
                           {log.error_message && <p className="mt-0.5">{log.error_message}</p>}
                         </div>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-slate-400">-</span>
                       )}
                     </td>
                   </tr>

@@ -104,7 +104,7 @@ export function AdminOverviewPage() {
           </div>
           <div className="mt-3 flex items-baseline justify-between">
             <span className="text-2xl font-bold text-slate-900 dark:text-white">
-              {overview?.total_users ?? '—'}
+              {overview?.total_users ?? '-'}
             </span>
             <Badge variant={overview?.signups_enabled ? 'success' : 'neutral'}>
               {overview?.signups_enabled ? 'Signups Open' : 'Signups Closed'}
@@ -124,7 +124,7 @@ export function AdminOverviewPage() {
           </div>
           <div className="mt-3 flex items-baseline justify-between">
             <span className="text-2xl font-bold text-slate-900 dark:text-white">
-              {overview?.total_skills ?? '—'}
+              {overview?.total_skills ?? '-'}
             </span>
             <Link
               to="/admin/skills"
@@ -147,7 +147,7 @@ export function AdminOverviewPage() {
           </div>
           <div className="mt-3 flex items-baseline justify-between">
             <span className="text-2xl font-bold text-slate-900 dark:text-white">
-              {overview?.generations_today ?? '—'}
+              {overview?.generations_today ?? '-'}
             </span>
             <Badge variant={(overview?.failures_today ?? 0) > 0 ? 'danger' : 'success'}>
               {overview?.failures_today ?? 0} failures

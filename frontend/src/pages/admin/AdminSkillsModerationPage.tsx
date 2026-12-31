@@ -191,8 +191,8 @@ export function AdminSkillsModerationPage() {
                       </p>
                     </td>
                     <td className="py-3 pr-4">
-                      <p className="font-medium">{s.owner_name || '—'}</p>
-                      <p className="font-mono text-slate-500">{s.owner_email || '—'}</p>
+                      <p className="font-medium">{s.owner_name || '-'}</p>
+                      <p className="font-mono text-slate-500">{s.owner_email || '-'}</p>
                     </td>
                     <td className="py-3 pr-4 space-x-1.5">
                       <Badge variant="brand">{s.category}</Badge>

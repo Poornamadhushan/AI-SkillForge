@@ -196,15 +196,16 @@ export function AdminUsersPage() {
                     <td className="py-3 pr-4">
                       <div className="flex items-center gap-1.5">
                         <input
-                          type="number"
-                          min={0}
-                          max={10000}
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
                           value={limitInputs[u.id] ?? ''}
-                          onChange={(e) =>
-                            setLimitInputs((prev) => ({ ...prev, [u.id]: e.target.value }))
-                          }
+                          onChange={(e) => {
+                            const cleaned = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+                            setLimitInputs((prev) => ({ ...prev, [u.id]: cleaned }));
+                          }}
                           placeholder={`Default (${u.effective_daily_limit})`}
-                          className="w-28 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2 py-1 font-mono text-xs"
+                          className="w-28 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2 py-1 font-mono text-xs tabular-nums"
                         />
                         <Button
                           size="sm"

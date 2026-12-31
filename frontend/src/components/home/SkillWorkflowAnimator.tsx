@@ -88,7 +88,7 @@ const WORKFLOW_STEPS: WorkflowStep[] = [
     number: '01',
     title: 'Describe your workflow in plain English',
     description:
-      'Write a short goal for what your AI assistant should do — SkillForge captures intent, inputs, and constraints without complex prompt syntax.',
+      'Write a short goal for what your AI assistant should do. SkillForge captures intent, inputs, and constraints without complex prompt syntax.',
     activeInputs: [0],
     activeHubs: ['upper'],
     activeOutputs: [0],
@@ -555,7 +555,7 @@ export function SkillWorkflowAnimator() {
                   </span>
                   <div className="min-w-0">
                     <h4 className="truncate font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                      code-reviewer.zip — Portable Bundle
+                      code-reviewer.zip (Portable Bundle)
                     </h4>
                     <p className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
                       5 files · SKILL.md · README.md · references/ · examples/

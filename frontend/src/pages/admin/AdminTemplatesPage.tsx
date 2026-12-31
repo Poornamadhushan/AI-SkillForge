@@ -225,12 +225,16 @@ export function AdminTemplatesPage() {
                       <option value="rocket">Rocket</option>
                     </select>
                     <input
-                      type="number"
-                      value={form.sort_order}
-                      onChange={(e) =>
-                        setForm((p) => ({ ...p, sort_order: Number(e.target.value) }))
-                      }
-                      className="w-20 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2 py-2 text-sm"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={form.sort_order === 0 ? '' : String(form.sort_order)}
+                      placeholder="0"
+                      onChange={(e) => {
+                        const cleaned = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+                        setForm((p) => ({ ...p, sort_order: cleaned === '' ? 0 : Number(cleaned) }));
+                      }}
+                      className="w-20 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-2 py-2 text-sm font-mono tabular-nums"
                     />
                   </div>
                 </div>

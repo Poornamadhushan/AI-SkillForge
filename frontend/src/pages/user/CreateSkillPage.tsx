@@ -109,7 +109,7 @@ export function CreateSkillPage() {
     setSecurityRequirements(tpl.security_requirements);
     setInstructionsStyle(tpl.instructions_style);
     setError(null);
-    setNotice(`Loaded "${tpl.title}" template — customize the prompt below and click Generate Skill.`);
+    setNotice(`Loaded "${tpl.title}" template. Customize the prompt below and click Generate Skill.`);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -234,7 +234,7 @@ export function CreateSkillPage() {
             What skill do you want to build?
           </h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Describe your workflow in plain English — or start from a template — and get a complete, ready-to-use AI agent skill package.
+            Describe your workflow in plain English, or start from a template, and get a complete AI agent skill package.
           </p>
         </div>
 

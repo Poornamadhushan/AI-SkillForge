@@ -214,7 +214,7 @@ export function AdminAnalyticsPage() {
                   <tr key={u.user_id || idx}>
                     <td className="py-2.5 pr-4">
                       <p className="font-semibold text-slate-900 dark:text-white">
-                        {u.full_name || '—'}
+                        {u.full_name || '-'}
                       </p>
                       <p className="font-mono text-slate-500">{u.email}</p>
                     </td>

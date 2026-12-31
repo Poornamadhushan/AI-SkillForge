@@ -57,10 +57,10 @@ export function Logo({ compact = false }: LogoProps) {
 
       {!compact && (
         <div className="flex flex-col leading-none">
-          <span className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
+          <span className="text-[17px] font-bold tracking-tight text-slate-900 dark:text-white">
             Skill<span className="text-brand-600 dark:text-brand-400">Forge</span>
           </span>
-          <span className="mt-0.5 text-[10px] font-medium uppercase tracking-widest text-slate-500 dark:text-slate-400">
+          <span className="mt-0.5 font-mono text-[9px] font-medium uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">
             AI Studio
           </span>
         </div>

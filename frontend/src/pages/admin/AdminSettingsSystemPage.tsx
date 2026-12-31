@@ -21,11 +21,19 @@ export function AdminSettingsSystemPage() {
     ai_review_enabled: true,
     announcement: '',
   });
+  const [dailyLimitInput, setDailyLimitInput] = useState('10');
+  const [maxTokensInput, setMaxTokensInput] = useState('3500');
   const [systemStatus, setSystemStatus] = useState<SystemArchitectureStatus | null>(null);
   const [authConfig, setAuthConfig] = useState<AuthConfigResponse | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const sanitizeIntegerInput = (raw: string) => {
+    const digitsOnly = raw.replace(/\D/g, '');
+    if (!digitsOnly) return '';
+    return digitsOnly.replace(/^0+(?=\d)/, '');
+  };
 
   const loadAll = useCallback(async () => {
     try {
@@ -35,6 +43,8 @@ export function AdminSettingsSystemPage() {
         apiService.getAuthConfig(),
       ]);
       setSettings(cfg);
+      setDailyLimitInput(String(cfg.default_daily_generation_limit));
+      setMaxTokensInput(String(cfg.max_completion_tokens));
       setSystemStatus(sys);
       setAuthConfig(authCfg);
     } catch (err) {
@@ -48,12 +58,30 @@ export function AdminSettingsSystemPage() {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
+    const parsedDaily = Number(dailyLimitInput);
+    const parsedTokens = Number(maxTokensInput);
+    if (dailyLimitInput === '' || Number.isNaN(parsedDaily) || parsedDaily < 0 || parsedDaily > 1000) {
+      setError('Default Daily Skill Generations must be a number between 0 and 1000.');
+      return;
+    }
+    if (maxTokensInput === '' || Number.isNaN(parsedTokens) || parsedTokens < 256 || parsedTokens > 16000) {
+      setError('Max Completion Tokens must be a number between 256 and 16000.');
+      return;
+    }
+
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
-      const updated = await apiService.updatePlatformSettings(settings);
+      const payload: PlatformSettings = {
+        ...settings,
+        default_daily_generation_limit: parsedDaily,
+        max_completion_tokens: parsedTokens,
+      };
+      const updated = await apiService.updatePlatformSettings(payload);
       setSettings(updated);
+      setDailyLimitInput(String(updated.default_daily_generation_limit));
+      setMaxTokensInput(String(updated.max_completion_tokens));
       setNotice('Platform settings saved and active immediately.');
       await refreshHealth();
     } catch (err) {
@@ -107,18 +135,14 @@ export function AdminSettingsSystemPage() {
                   Default Daily Skill Generations per User
                 </label>
                 <input
-                  type="number"
-                  min={0}
-                  max={1000}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   required
-                  value={settings.default_daily_generation_limit}
-                  onChange={(e) =>
-                    setSettings((p) => ({
-                      ...p,
-                      default_daily_generation_limit: Number(e.target.value),
-                    }))
-                  }
-                  className={inputClass}
+                  value={dailyLimitInput}
+                  onChange={(e) => setDailyLimitInput(sanitizeIntegerInput(e.target.value))}
+                  placeholder="10"
+                  className={`${inputClass} font-mono tabular-nums`}
                 />
                 <p className="text-[11px] text-slate-400">
                   Shown to users as &quot;X of Y left today&quot; (can be overridden per user).
@@ -130,18 +154,14 @@ export function AdminSettingsSystemPage() {
                   Max Completion Tokens per Generation
                 </label>
                 <input
-                  type="number"
-                  min={256}
-                  max={16000}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   required
-                  value={settings.max_completion_tokens}
-                  onChange={(e) =>
-                    setSettings((p) => ({
-                      ...p,
-                      max_completion_tokens: Number(e.target.value),
-                    }))
-                  }
-                  className={inputClass}
+                  value={maxTokensInput}
+                  onChange={(e) => setMaxTokensInput(sanitizeIntegerInput(e.target.value))}
+                  placeholder="3500"
+                  className={`${inputClass} font-mono tabular-nums`}
                 />
                 <p className="text-[11px] text-slate-400">
                   Caps model output size per request to protect your Azure budget.
@@ -231,16 +251,16 @@ export function AdminSettingsSystemPage() {
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Version</span>
-              <span className="font-mono">{health?.version ?? '—'}</span>
+              <span className="font-mono">{health?.version ?? '-'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Environment</span>
-              <span className="font-mono">{health?.environment ?? '—'}</span>
+              <span className="font-mono">{health?.environment ?? '-'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Uptime</span>
               <span className="font-mono">
-                {health ? `${health.uptime_seconds}s` : '—'}
+                {health ? `${health.uptime_seconds}s` : '-'}
               </span>
             </div>
           </CardContent>
