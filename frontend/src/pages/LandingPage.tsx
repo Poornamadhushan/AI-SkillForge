@@ -233,15 +233,17 @@ export function LandingPage() {
   const showcase = templates.length > 0 ? templates : fallbackExamples;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] dark:bg-[#070a12] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen overflow-x-clip bg-[#f8fafc] dark:bg-[#070a12] text-slate-900 dark:text-slate-100">
       {/* Floating Circular Pill Navbar */}
-      <div className="sticky top-3 z-40 px-4 sm:px-6 lg:px-8 pt-1">
+      <div className="sticky top-3 z-40 px-3 sm:px-6 lg:px-8 pt-1">
         <header
-          className={`sf-pill-nav mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-5 ${
+          className={`sf-pill-nav mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:px-5 ${
             scrolled ? 'is-scrolled' : ''
           }`}
         >
-          <Logo />
+          <div className="shrink-0">
+            <Logo />
+          </div>
           <nav className="hidden md:flex items-center gap-1 text-[13px] font-medium text-slate-600 dark:text-slate-300">
             <a
               href="#workflow-demo"
@@ -262,24 +264,25 @@ export function LandingPage() {
               Templates
             </a>
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <ThemeToggle />
             {isAuthenticated ? (
               <Link to="/app">
-                <Button size="sm">
-                  Open Studio
+                <Button size="sm" className="whitespace-nowrap px-3 sm:px-3.5">
+                  <span className="hidden sm:inline">Open Studio</span>
+                  <span className="sm:hidden">Studio</span>
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Button>
               </Link>
             ) : (
               <>
                 <Link to="/auth">
-                  <Button variant="ghost" size="sm" className="hidden sm:inline-flex">
+                  <Button variant="ghost" size="sm" className="hidden sm:inline-flex whitespace-nowrap">
                     Sign In
                   </Button>
                 </Link>
                 <Link to="/auth?mode=signup">
-                  <Button size="sm">
+                  <Button size="sm" className="whitespace-nowrap px-3 sm:px-3.5">
                     Get Started
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Button>
@@ -292,16 +295,16 @@ export function LandingPage() {
 
       {/* Hero Section */}
       <section className="relative overflow-hidden bg-grid-pattern">
-        <div className="relative z-10 mx-auto max-w-6xl px-4 pt-16 pb-16 sm:px-6 sm:pt-24 sm:pb-20 lg:px-8">
-          <div className="grid gap-12 lg:grid-cols-12 lg:items-center lg:gap-10">
+        <div className="relative z-10 mx-auto max-w-6xl px-4 pt-12 pb-14 sm:px-6 sm:pt-24 sm:pb-20 lg:px-8">
+          <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-10">
             {/* Left Copy Column */}
-            <div className="lg:col-span-6 space-y-6">
+            <div className="min-w-0 lg:col-span-6 space-y-5 sm:space-y-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 dark:border-white/12 bg-white/90 dark:bg-white/[0.04] px-3 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 shadow-sm backdrop-blur-md">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 <span className="font-mono text-[11px] tracking-wide">AI Skill Engineering Studio</span>
               </div>
 
-              <h1 className="text-4xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-5xl lg:text-[54px] leading-[1.08]">
+              <h1 className="text-[32px] leading-[1.12] font-bold tracking-tight text-slate-900 dark:text-white sm:text-5xl lg:text-[54px] sm:leading-[1.08]">
                 Turn repeatable workflows into{' '}
                 <span className="text-brand-600 dark:text-indigo-400">
                   structured AI skills.
@@ -345,29 +348,29 @@ export function LandingPage() {
             </div>
 
             {/* Right Syntax-Highlighted Code Window */}
-            <div className="lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6">
               <div className="sf-code-window overflow-hidden rounded-2xl">
                 {/* Editor Title Bar */}
-                <div className="flex items-center justify-between border-b border-white/[0.08] bg-white/[0.025] px-4 py-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="flex items-center gap-1.5" aria-hidden="true">
+                <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.025] px-3 sm:px-4 py-3">
+                  <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                    <div className="hidden sm:flex items-center gap-1.5 shrink-0" aria-hidden="true">
                       <span className="h-2.5 w-2.5 rounded-full bg-slate-600/80" />
                       <span className="h-2.5 w-2.5 rounded-full bg-slate-600/80" />
                       <span className="h-2.5 w-2.5 rounded-full bg-slate-600/80" />
                     </div>
-                    <div className="flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-slate-200 truncate">
+                    <div className="flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-slate-200 min-w-0">
                       <Terminal className="h-3 w-3 text-cyan-400 shrink-0" />
                       <span className="truncate">code-reviewer/SKILL.md</span>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300 shrink-0">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2 sm:px-2.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300 shrink-0">
                     <ShieldCheck className="h-3 w-3" />
                     98/100
                   </span>
                 </div>
 
                 {/* Syntax Highlighted Lines */}
-                <div className="overflow-x-auto px-4 py-5 font-mono text-[12px] leading-[1.72] tabular-nums">
+                <div className="overflow-x-auto px-3 sm:px-4 py-4 sm:py-5 font-mono text-[11px] sm:text-[12px] leading-[1.7] tabular-nums">
                   {previewLines.map((line) => (
                     <div key={line.num} className="flex gap-4">
                       <span className="select-none text-slate-600 text-right w-5 shrink-0">

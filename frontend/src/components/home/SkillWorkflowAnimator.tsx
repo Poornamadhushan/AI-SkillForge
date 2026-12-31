@@ -207,15 +207,15 @@ export function SkillWorkflowAnimator() {
       />
 
       {/* Top Window Chrome Bar */}
-      <div className="relative z-10 flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-white/[0.02] px-5 py-3.5 sm:px-7">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-brand-500/10 dark:bg-brand-400/15 text-brand-600 dark:text-brand-300">
+      <div className="relative z-10 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-white/[0.02] px-4 py-3 sm:px-7 sm:py-3.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500/10 dark:bg-brand-400/15 text-brand-600 dark:text-brand-300">
             <Sparkles className="h-3.5 w-3.5" />
           </span>
-          <span className="font-display text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white">
+          <span className="font-display text-sm sm:text-base font-bold tracking-tight text-slate-900 dark:text-white truncate">
             Skill synthesis
           </span>
-          <span className="font-mono text-[11px] sm:text-xs text-slate-400 dark:text-slate-500">
+          <span className="hidden sm:inline font-mono text-[11px] sm:text-xs text-slate-400 dark:text-slate-500 shrink-0">
             Illustrative demo
           </span>
         </div>
@@ -246,7 +246,7 @@ export function SkillWorkflowAnimator() {
       <div className="relative z-10 px-4 py-6 sm:px-7 sm:py-8">
         <div className="grid gap-6 lg:grid-cols-[1.06fr_132px_1.12fr] lg:gap-0 lg:items-stretch">
           {/* Left Column: 4 Incoming Workflow Signal Cards */}
-          <div className="flex flex-col justify-between gap-3 lg:h-[432px]">
+          <div className="min-w-0 flex flex-col justify-between gap-3 lg:h-[432px]">
             {SIGNALS.map((signal, idx) => {
               const Icon = signal.icon;
               const active = isInputActive(idx);
@@ -293,7 +293,7 @@ export function SkillWorkflowAnimator() {
                     </span>
                   </div>
 
-                  <div className="mt-1 flex items-end justify-between gap-2">
+                  <div className="mt-1 flex flex-wrap sm:flex-nowrap items-end justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-mono text-[10px] text-slate-400 dark:text-slate-500">
                         {signal.meta}

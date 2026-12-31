@@ -363,7 +363,7 @@ export function SkillPackagePreview({
         ) : (
           <div className="grid lg:grid-cols-12 min-h-[420px]">
             {/* Package Files Sidebar */}
-            <div className="lg:col-span-4 xl:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-1">
+            <div className="min-w-0 lg:col-span-4 xl:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-200/80 dark:border-slate-800/80 bg-slate-50/70 dark:bg-slate-950/60 p-3 space-y-1">
               <div className="flex items-center justify-between px-2 py-1.5">
                 <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   <FolderOpen className="h-3.5 w-3.5" />

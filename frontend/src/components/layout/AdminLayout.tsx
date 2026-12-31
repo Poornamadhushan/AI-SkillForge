@@ -159,7 +159,7 @@ export function AdminLayout() {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#fafafa] dark:bg-[#060913] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen overflow-x-clip flex bg-[#f8fafc] dark:bg-[#070a12] text-slate-900 dark:text-slate-100">
       <aside className="hidden lg:block w-64 shrink-0">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
@@ -175,26 +175,28 @@ export function AdminLayout() {
       )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#080d1a]/80 backdrop-blur-xl px-4 sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-[#080d1a]/85 backdrop-blur-xl px-3 sm:px-6">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu"
-              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/85 dark:border-white/10 bg-white/90 dark:bg-[#0d1424]/90 text-slate-600 dark:text-slate-300"
+              className="lg:hidden shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/85 dark:border-white/10 bg-white/90 dark:bg-[#0d1424]/90 text-slate-600 dark:text-slate-300"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="flex items-center gap-2">
-              <Shield className="hidden sm:block h-4 w-4 text-brand-500" />
-              <h1 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+            <div className="flex items-center gap-2 min-w-0">
+              <Shield className="hidden sm:block h-4 w-4 text-brand-500 shrink-0" />
+              <h1 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
                 {title}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <StatusIndicator state={statusState} label={statusLabel} />
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="hidden md:block">
+              <StatusIndicator state={statusState} label={statusLabel} />
+            </div>
             <button
               type="button"
               onClick={() => void refreshHealth()}

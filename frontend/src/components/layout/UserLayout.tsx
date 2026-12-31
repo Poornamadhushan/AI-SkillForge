@@ -201,7 +201,7 @@ export function UserLayout() {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#fafafa] dark:bg-[#060913] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen overflow-x-clip flex bg-[#f8fafc] dark:bg-[#070a12] text-slate-900 dark:text-slate-100">
       <aside
         className={`hidden lg:block shrink-0 transition-all duration-200 ${
           collapsed ? 'w-[74px]' : 'w-64'
@@ -228,30 +228,32 @@ export function UserLayout() {
           </div>
         )}
 
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#080d1a]/80 backdrop-blur-xl px-4 sm:px-6">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-[#080d1a]/85 backdrop-blur-xl px-3 sm:px-6">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu"
-              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/85 dark:border-white/10 bg-white/90 dark:bg-[#0d1424]/90 text-slate-600 dark:text-slate-300"
+              className="lg:hidden shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/85 dark:border-white/10 bg-white/90 dark:bg-[#0d1424]/90 text-slate-600 dark:text-slate-300"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <h1 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+            <h1 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
               {title}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {quota && (
               <div
                 title="Remaining skill generations for today"
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/85 dark:border-white/10 bg-white/90 dark:bg-[#0d1424]/90 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-sm backdrop-blur-md"
+                className="inline-flex items-center gap-1 rounded-full border border-slate-200/85 dark:border-white/10 bg-white/90 dark:bg-[#0d1424]/90 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 shadow-sm backdrop-blur-md whitespace-nowrap tabular-nums"
               >
-                <Sparkles className="h-3.5 w-3.5 text-brand-500" />
+                <Sparkles className="h-3.5 w-3.5 text-brand-500 shrink-0" />
                 <span>
-                  <strong>{quota.remaining}</strong> of {quota.daily_limit} left today
+                  <strong>{quota.remaining}</strong>
+                  <span className="hidden sm:inline"> of {quota.daily_limit} left today</span>
+                  <span className="sm:hidden">/{quota.daily_limit}</span>
                 </span>
               </div>
             )}
